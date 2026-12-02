@@ -25,7 +25,7 @@ import {
   type DiscoverSubView,
   type WorkspaceView,
 } from "../context/CareerOSContext.tsx";
-import type { FutureModuleId } from "../domain/types.ts";
+import { CAREER_STAGE_LABELS, type FutureModuleId } from "../domain/types.ts";
 
 const DISCOVER_ICONS: Record<DiscoverSubView, typeof Compass> = {
   overview: Compass,
@@ -232,6 +232,11 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
           </div>
           <div className="text-xs text-[#8B5CF6] truncate">
             {targetCareerTitle ?? (hasSavedProfile ? "Profile saved" : "Draft profile")}
+          </div>
+          <div className="pt-0.5">
+            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-[#3B82F6]/15 border border-[#3B82F6]/30 text-[#60A5FA]">
+              {CAREER_STAGE_LABELS[profile.careerStage || "undergraduate"]}
+            </span>
           </div>
         </div>
 

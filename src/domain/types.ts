@@ -16,6 +16,91 @@ export type AcademicYear =
   | "4th-year"
   | "graduate";
 
+export type CareerStage =
+  | "class-10"
+  | "class-12"
+  | "undergraduate"
+  | "post-graduate"
+  | "working-professional";
+
+export const CAREER_STAGE_LABELS: Record<CareerStage, string> = {
+  "class-10": "After Class 10",
+  "class-12": "Intermediate / Class 12",
+  undergraduate: "Undergraduate Student",
+  "post-graduate": "After Graduation",
+  "working-professional": "Working Professional",
+};
+
+export interface Class10StageData {
+  educationStatus: string;
+  board: string;
+  favoriteSchoolSubjects: string[];
+  preferredStream: "MPC" | "BiPC" | "MEC" | "CEC" | "HEC" | "Diploma" | "ITI" | "Undecided";
+  careerInterests: string[];
+  locationPreference: string;
+  languagePreference: string;
+}
+
+export interface Class12StageData {
+  stream: string;
+  board: string;
+  completionYear: number;
+  entranceExamInterests: string[];
+  preferredUgCourses: string[];
+  targetColleges: string[];
+  locationPreference: string;
+  careerInterests: string[];
+}
+
+export interface UndergraduateStageData {
+  degree: string;
+  branch: string;
+  specialization?: string;
+  institution: string;
+  currentYear: AcademicYear;
+  graduationYear: number;
+  technicalSkills: string[];
+  nonTechnicalSkills: string[];
+  careerGoals: string[];
+  preferredLanguages: string[];
+}
+
+export interface PostGraduateStageData {
+  completedDegree: string;
+  specialization: string;
+  graduationYear: number;
+  existingSkills: string[];
+  completedProjectsSummary: string;
+  workExperienceMonths: number;
+  primaryGoal: "entry-level-job" | "higher-studies-gate-cat" | "higher-studies-abroad" | "competitive-exams";
+  targetRoles: string[];
+}
+
+export interface WorkingProfessionalStageData {
+  currentRole: string;
+  currentIndustry: string;
+  yearsOfExperience: number;
+  currentSkills: string[];
+  targetRole: string;
+  targetIndustry: string;
+  transitionGoal: "switch-role" | "switch-industry" | "promotion" | "startup";
+  upskillingInterests: string[];
+}
+
+export interface StageSpecificData {
+  class10?: Class10StageData;
+  class12?: Class12StageData;
+  undergraduate?: UndergraduateStageData;
+  postGraduate?: PostGraduateStageData;
+  workingProfessional?: WorkingProfessionalStageData;
+}
+
+export interface StageHistoryEntry {
+  stage: CareerStage;
+  transitionedAt: string;
+  stageDataSnapshot: StageSpecificData;
+}
+
 export type SkillProficiency = "none" | "beginner" | "intermediate";
 
 export type SkillCategory =
@@ -36,12 +121,37 @@ export type CollaborationStyle =
   | "small-team"
   | "cross-functional-lead";
 
+export type CareerSector =
+  | "it-technology"
+  | "government-civil-services"
+  | "banking-finance"
+  | "management-business"
+  | "engineering-core"
+  | "healthcare-life-sciences"
+  | "law-legal"
+  | "education-research"
+  | "defence-public-safety"
+  | "entrepreneurship-startups"
+  | "design-media-creative"
+  | "social-sciences-policy";
+
 export type CareerDomain =
   | "software-engineering"
   | "ai-data"
   | "cloud-security"
   | "systems-hardware"
-  | "product-design";
+  | "product-design"
+  | CareerSector;
+
+export type PathwayType = "government" | "private" | "both";
+
+export interface StagePathwayGuide {
+  stage: CareerStage;
+  stageName: string;
+  recommendedPathway: string;
+  keyEntranceExamsOrCredentials: string[];
+  immediateFocus: string;
+}
 
 export type LearningCurve = "gentle" | "moderate" | "steep";
 
@@ -54,7 +164,8 @@ export type FutureModuleId =
   | "opportunities"
   | "identity"
   | "jobs"
-  | "agent";
+  | "agent"
+  | "government";
 
 export interface StudentIdentity {
   fullName: string;
@@ -64,13 +175,31 @@ export interface StudentIdentity {
   weeklyHoursAvailable: number;
 }
 
+export interface InterestDimensionScores {
+  people?: number;
+  technology?: number;
+  business?: number;
+  research?: number;
+  administration?: number;
+  creativity?: number;
+  problemSolving?: number;
+}
+
 export interface DiscoveryTraits {
   favoriteSubjects: string[];
+  dislikedSubjects?: string[];
   naturalActivities: string[];
+  hobbiesAndActivities?: string[];
+  curiosityAreas?: string[];
+  selfStrengths?: string[];
   workStylePreference: WorkStylePreference;
+  workingEnvironments?: string[];
+  interestDimensions?: InterestDimensionScores;
+  careerPriorities?: string[];
   problemFocus: string[];
   collaborationStyle: CollaborationStyle;
   twelveMonthGoal: string;
+  customInterestNotes?: string;
 }
 
 export interface StudentSkillEntry {
@@ -91,8 +220,20 @@ export interface CareerTrack {
   id: string;
   title: string;
   domain: CareerDomain;
+  sector?: string;
+  sectorId?: CareerSector;
   tagline: string;
   summary: string;
+  pathwayType?: PathwayType;
+  requiredQualifications?: string[];
+  educationPathway?: string[];
+  stageGuides?: Partial<Record<CareerStage, StagePathwayGuide>>;
+  governmentOpportunities?: string[];
+  privateOpportunities?: string[];
+  potentialChallenges?: string[];
+  alternativeCareers?: string[];
+  officialExams?: string[];
+  keySkills?: string[];
   beginnerFriendly: boolean;
   codingIntensity: 1 | 2 | 3 | 4 | 5;
   mathDepth: 1 | 2 | 3 | 4 | 5;
@@ -120,6 +261,20 @@ export interface CareerRecommendation {
   watchOuts: string[];
   firstYearFocus: string;
   generatedAt: string;
+  // Enriched multi-sector recommendation details
+  sector?: string;
+  sectorId?: CareerSector;
+  pathwayType?: PathwayType;
+  whyMatchesInterests?: string;
+  relevantFavoriteSubjects?: string[];
+  requiredQualifications?: string[];
+  importantSkills?: string[];
+  educationPathway?: string[];
+  governmentOpportunities?: string[];
+  privateOpportunities?: string[];
+  potentialChallenges?: string[];
+  alternativeCareers?: string[];
+  suggestedNextSteps?: string[];
 }
 
 export type SkillGapStatus =
@@ -184,6 +339,9 @@ export interface StudentProfile {
   schemaVersion: number;
   createdAt: string;
   updatedAt: string;
+  careerStage: CareerStage;
+  stageData: StageSpecificData;
+  stageHistory?: StageHistoryEntry[];
   identity: StudentIdentity;
   discoveryTraits: DiscoveryTraits;
   currentSkills: StudentSkillEntry[];
@@ -224,6 +382,73 @@ export const STARTER_SKILLS_BASELINE: StudentSkillEntry[] = [
   { skillId: "technical-writing", name: "Technical Writing & Docs", category: "tools-collab", proficiency: "none" },
 ];
 
+export const CAREER_SECTOR_LABELS: Record<CareerSector, string> = {
+  "it-technology": "IT and Technology",
+  "government-civil-services": "Government and Civil Services",
+  "banking-finance": "Banking and Finance",
+  "management-business": "Management and Business",
+  "engineering-core": "Engineering and Core Industries",
+  "healthcare-life-sciences": "Healthcare and Life Sciences",
+  "law-legal": "Law and Legal Services",
+  "education-research": "Education and Research",
+  "defence-public-safety": "Defence and Public Safety",
+  "entrepreneurship-startups": "Entrepreneurship and Startups",
+  "design-media-creative": "Design, Media and Creative Industries",
+  "social-sciences-policy": "Social Sciences and Public Policy",
+};
+
+export const MULTI_SECTOR_SUBJECT_OPTIONS = [
+  "Mathematics & Calculus",
+  "Physics & Mechanics",
+  "Chemistry & Chemical Sciences",
+  "Biology & Life Sciences",
+  "Computer Science & Programming",
+  "Economics & Microeconomics",
+  "Accountancy & Financial Management",
+  "Business Studies & Management",
+  "Indian Polity, Constitution & Civics",
+  "History & World Affairs",
+  "Geography & Environmental Science",
+  "English Language & Literature",
+  "Legal Studies & Jurisprudence",
+  "Psychology & Human Behavior",
+  "Visual Arts, Media & Design",
+] as const;
+
+export const WORKING_ENVIRONMENT_OPTIONS = [
+  "Corporate / Modern Office",
+  "Field / Outdoors & Public Sites",
+  "Laboratory & Scientific Research Centre",
+  "Courtroom & Legal Chambers",
+  "Hospital, Clinic & Healthcare Setting",
+  "Creative Studio / Media Production",
+  "Classroom / Educational Campus",
+  "Government Secretariat & Administrative Office",
+  "Remote / Flexible Distributed Work",
+] as const;
+
+export const CAREER_PRIORITY_OPTIONS = [
+  "High Job Stability & Security",
+  "High Income & Wealth Creation",
+  "Public Service & Societal Impact",
+  "Creativity & Self-Expression",
+  "Work-Life Balance & Predictability",
+  "Intellectual Challenge & Discovery",
+  "Leadership, Authority & Decision Making",
+  "Entrepreneurial Autonomy & Risk-Taking",
+] as const;
+
+export const SELF_STRENGTH_OPTIONS = [
+  "Logical reasoning & structured deduction",
+  "Empathy, communication & working with people",
+  "Quantitative calculation & financial analysis",
+  "Writing, debating & persuasive argumentation",
+  "Scientific curiosity & systematic experimentation",
+  "Visual aesthetics, storytelling & artistic flair",
+  "Organizational planning & administrative execution",
+  "Hands-on building & technical troubleshooting",
+] as const;
+
 export const SUBJECT_OPTIONS = [
   "Programming Fundamentals",
   "Discrete Math & Logic",
@@ -233,6 +458,9 @@ export const SUBJECT_OPTIONS = [
   "Psychology & Human Behavior",
   "Economics & Business Strategy",
   "Physics & Simulation",
+  "Biology & Life Sciences",
+  "Indian Polity & Governance",
+  "Commercial Accounting & Finance",
 ] as const;
 
 export const ACTIVITY_OPTIONS = [
@@ -240,27 +468,29 @@ export const ACTIVITY_OPTIONS = [
   "Solving algorithmic puzzles & logic problems",
   "Analyzing datasets to uncover patterns",
   "Sketching interfaces & improving user flows",
-  "Setting up servers, automation & developer tools",
-  "Breaking things to understand how security works",
-  "Leading teams & organizing hackathon pitches",
-  "Writing clear guides or explaining tech to peers",
+  "Public speaking, debating & policy discussions",
+  "Financial budgeting, investment analysis & markets",
+  "Scientific biology lab work & health observation",
+  "Leading teams & community initiative coordination",
 ] as const;
 
 export const PROBLEM_FOCUS_OPTIONS = [
   "Consumer Web & Mobile Products",
   "Artificial Intelligence & Automation",
-  "Cloud Infrastructure & Reliability",
-  "Cybersecurity & Privacy",
-  "Developer Tools & Open Source",
-  "Interactive Games & Graphics",
-  "Product Strategy & Growth",
+  "Public Governance, Civil Services & Law",
+  "Banking, Financial Markets & Investments",
+  "Healthcare, Medicine & Biotech Innovation",
+  "Core Infrastructure, Energy & Manufacturing",
+  "Creative Media, Journalism & Design",
+  "Higher Education & Scientific Research",
 ] as const;
 
 export const TWELVE_MONTH_GOAL_OPTIONS = [
   "Identify a primary career direction and build 2 portfolio projects",
-  "Win or place in my first college/national hackathon",
-  "Build strong coding & CS fundamentals for sophomore internships",
-  "Explore product/design alongside engineering before specializing",
+  "Prepare for targeted competitive / recruitment examinations",
+  "Secure a high-impact internship or entry-level graduate placement",
+  "Explore multiple sectors (Govt, Corporate, Core) before specializing",
+  "Develop specialized professional skills and certification roadmap",
 ] as const;
 
 export function createDefaultStudentProfile(
@@ -272,6 +502,21 @@ export function createDefaultStudentProfile(
     schemaVersion: CURRENT_PROFILE_SCHEMA_VERSION,
     createdAt: now,
     updatedAt: now,
+    careerStage: "undergraduate",
+    stageData: {
+      undergraduate: {
+        degree: "BTech",
+        branch: "Computer Science & Engineering (CSE)",
+        institution: "",
+        currentYear: "1st-year",
+        graduationYear: new Date().getFullYear() + 4,
+        technicalSkills: [],
+        nonTechnicalSkills: [],
+        careerGoals: [],
+        preferredLanguages: [],
+      },
+    },
+    stageHistory: [],
     identity: {
       fullName: "",
       degreeProgram: "BTech",

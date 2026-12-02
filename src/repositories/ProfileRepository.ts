@@ -2,7 +2,10 @@ import {
   CURRENT_PROFILE_SCHEMA_VERSION,
   createDefaultStudentProfile,
   STARTER_SKILLS_BASELINE,
+  type CareerStage,
   type SkillProficiency,
+  type StageHistoryEntry,
+  type StageSpecificData,
   type StudentProfile,
 } from "../domain/types.ts";
 import { getCareerTrackById } from "../data/careerCatalog.ts";
@@ -45,6 +48,14 @@ export interface ProfileRepository {
   importJson(rawJson: string): Promise<StudentProfile>;
 }
 
+const VALID_CAREER_STAGES = new Set<CareerStage>([
+  "class-10",
+  "class-12",
+  "undergraduate",
+  "post-graduate",
+  "working-professional",
+]);
+
 const VALID_PROFICIENCIES = new Set<SkillProficiency>(["none", "beginner", "intermediate"]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -68,6 +79,27 @@ export function validateAndMigrateProfile(raw: unknown): StudentProfile {
   const base = createDefaultStudentProfile({
     id: typeof raw.id === "string" && raw.id.trim().length > 0 ? raw.id.trim() : undefined,
   });
+
+  const careerStage: CareerStage =
+    typeof raw.careerStage === "string" && VALID_CAREER_STAGES.has(raw.careerStage as CareerStage)
+      ? (raw.careerStage as CareerStage)
+      : base.careerStage;
+
+  const rawStageData = isPlainObject(raw.stageData) ? (raw.stageData as StageSpecificData) : base.stageData;
+  const stageData: StageSpecificData = {
+    ...base.stageData,
+    ...rawStageData,
+  };
+
+  const stageHistory: StageHistoryEntry[] = Array.isArray(raw.stageHistory)
+    ? raw.stageHistory.filter(
+        (h): h is StageHistoryEntry =>
+          isPlainObject(h) &&
+          typeof h.stage === "string" &&
+          VALID_CAREER_STAGES.has(h.stage as CareerStage) &&
+          typeof h.transitionedAt === "string"
+      )
+    : [];
 
   const rawIdentity = isPlainObject(raw.identity) ? raw.identity : {};
   const rawTraits = isPlainObject(raw.discoveryTraits) ? raw.discoveryTraits : {};
@@ -206,6 +238,9 @@ export function validateAndMigrateProfile(raw: unknown): StudentProfile {
       typeof raw.createdAt === "string" && raw.createdAt.length > 0 ? raw.createdAt : base.createdAt,
     updatedAt:
       typeof raw.updatedAt === "string" && raw.updatedAt.length > 0 ? raw.updatedAt : base.updatedAt,
+    careerStage,
+    stageData,
+    stageHistory,
     identity: {
       fullName: typeof rawIdentity.fullName === "string" ? rawIdentity.fullName.slice(0, 100) : "",
       degreeProgram:
@@ -228,7 +263,11 @@ export function validateAndMigrateProfile(raw: unknown): StudentProfile {
     },
     discoveryTraits: {
       favoriteSubjects: asStringArray(rawTraits.favoriteSubjects),
+      dislikedSubjects: asStringArray(rawTraits.dislikedSubjects),
       naturalActivities: asStringArray(rawTraits.naturalActivities),
+      hobbiesAndActivities: asStringArray(rawTraits.hobbiesAndActivities),
+      curiosityAreas: asStringArray(rawTraits.curiosityAreas),
+      selfStrengths: asStringArray(rawTraits.selfStrengths),
       workStylePreference:
         rawTraits.workStylePreference === "deep-technical" ||
         rawTraits.workStylePreference === "user-facing-product" ||
@@ -236,6 +275,11 @@ export function validateAndMigrateProfile(raw: unknown): StudentProfile {
         rawTraits.workStylePreference === "hybrid-builder"
           ? rawTraits.workStylePreference
           : base.discoveryTraits.workStylePreference,
+      workingEnvironments: asStringArray(rawTraits.workingEnvironments),
+      interestDimensions: isPlainObject(rawTraits.interestDimensions)
+        ? (rawTraits.interestDimensions as StudentProfile["discoveryTraits"]["interestDimensions"])
+        : undefined,
+      careerPriorities: asStringArray(rawTraits.careerPriorities),
       problemFocus: asStringArray(rawTraits.problemFocus),
       collaborationStyle:
         rawTraits.collaborationStyle === "independent-maker" ||
@@ -247,6 +291,8 @@ export function validateAndMigrateProfile(raw: unknown): StudentProfile {
         typeof rawTraits.twelveMonthGoal === "string" && rawTraits.twelveMonthGoal.trim()
           ? rawTraits.twelveMonthGoal.slice(0, 200)
           : base.discoveryTraits.twelveMonthGoal,
+      customInterestNotes:
+        typeof rawTraits.customInterestNotes === "string" ? rawTraits.customInterestNotes.slice(0, 500) : undefined,
     },
     currentSkills: mergedSkills,
     careerState: {

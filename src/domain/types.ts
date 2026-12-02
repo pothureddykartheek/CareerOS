@@ -166,6 +166,9 @@ export interface DiscoveryOutputs {
   roadmaps?: Record<string, CareerRoadmapResponse>;
   learningPlans?: Record<string, LearningPlanResponse>;
   agentHistory?: CareerAgentTurn[];
+  completedActionIds?: string[];
+  completedMilestoneTitles?: string[];
+  completedProjectTitles?: string[];
   profileDirtySinceLastRecommend: boolean;
 }
 

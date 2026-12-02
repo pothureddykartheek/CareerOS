@@ -26,7 +26,7 @@ import type { ProfileRepository } from "../repositories/ProfileRepository.ts";
 import { LocalStorageProfileRepository } from "../repositories/LocalStorageProfileRepository.ts";
 
 export type DiscoverSubView = "overview" | "explore" | "compare" | "skill-gaps";
-export type WorkspaceView = DiscoverSubView | "roadmap" | "learn" | "agent";
+export type WorkspaceView = DiscoverSubView | "roadmap" | "learn" | "agent" | "intelligence";
 
 export interface DiscoverNavItem {
   id: DiscoverSubView;
@@ -42,14 +42,15 @@ export const DISCOVER_NAV_ITEMS: DiscoverNavItem[] = [
 ];
 
 export interface UpcomingModuleItem {
-  id: FutureModuleId;
+  id: FutureModuleId | "intelligence";
   label: string;
   statusLabel: "Coming Soon" | "Active";
   interactive: boolean;
-  viewId?: "roadmap" | "learn" | "agent";
+  viewId?: "roadmap" | "learn" | "agent" | "intelligence";
 }
 
 export const UPCOMING_MODULES: UpcomingModuleItem[] = [
+  { id: "intelligence", label: "Career Intelligence", statusLabel: "Active", interactive: true, viewId: "intelligence" },
   { id: "roadmap", label: "Roadmap", statusLabel: "Active", interactive: true, viewId: "roadmap" },
   { id: "learn", label: "Learn & Upskill", statusLabel: "Active", interactive: true, viewId: "learn" },
   { id: "build", label: "Build & Showcase", statusLabel: "Coming Soon", interactive: false },

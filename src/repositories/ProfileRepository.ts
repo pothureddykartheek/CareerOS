@@ -268,6 +268,9 @@ export function validateAndMigrateProfile(raw: unknown): StudentProfile {
       roadmaps: Object.keys(roadmaps).length > 0 ? roadmaps : undefined,
       learningPlans: Object.keys(learningPlans).length > 0 ? learningPlans : undefined,
       agentHistory,
+      completedActionIds: asStringArray(rawOutputs.completedActionIds),
+      completedMilestoneTitles: asStringArray(rawOutputs.completedMilestoneTitles),
+      completedProjectTitles: asStringArray(rawOutputs.completedProjectTitles),
       profileDirtySinceLastRecommend: Boolean(rawOutputs.profileDirtySinceLastRecommend),
     },
     moduleProgress: {

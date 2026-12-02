@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  Activity,
   Bot,
   Briefcase,
   Columns3,
@@ -33,7 +34,8 @@ const DISCOVER_ICONS: Record<DiscoverSubView, typeof Compass> = {
   "skill-gaps": Target,
 };
 
-const UPCOMING_ICONS: Record<FutureModuleId, typeof MapIcon> = {
+const UPCOMING_ICONS: Record<FutureModuleId | "intelligence", typeof MapIcon> = {
+  intelligence: Activity,
   roadmap: MapIcon,
   learn: GraduationCap,
   build: FolderKanban,

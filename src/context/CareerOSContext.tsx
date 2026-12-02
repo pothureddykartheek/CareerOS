@@ -12,11 +12,21 @@ import {
   type FutureModuleId,
   type StudentProfile,
 } from "../domain/types.ts";
+import type {
+  CareerAgentResponse,
+  CareerAgentTurn,
+  CareerComparisonResponse,
+  CareerRoadmapResponse,
+  LearningPlanResponse,
+  RecommendResponsePayload,
+  SkillGapResponsePayload,
+} from "../domain/aiTypes.ts";
 import { CAREER_CATALOG, getCareerTrackById } from "../data/careerCatalog.ts";
 import type { ProfileRepository } from "../repositories/ProfileRepository.ts";
 import { LocalStorageProfileRepository } from "../repositories/LocalStorageProfileRepository.ts";
 
 export type DiscoverSubView = "overview" | "explore" | "compare" | "skill-gaps";
+export type WorkspaceView = DiscoverSubView | "roadmap" | "learn" | "agent";
 
 export interface DiscoverNavItem {
   id: DiscoverSubView;
@@ -34,25 +44,27 @@ export const DISCOVER_NAV_ITEMS: DiscoverNavItem[] = [
 export interface UpcomingModuleItem {
   id: FutureModuleId;
   label: string;
-  statusLabel: "Coming Soon";
+  statusLabel: "Coming Soon" | "Active";
+  interactive: boolean;
+  viewId?: "roadmap" | "learn" | "agent";
 }
 
 export const UPCOMING_MODULES: UpcomingModuleItem[] = [
-  { id: "roadmap", label: "Roadmap", statusLabel: "Coming Soon" },
-  { id: "learn", label: "Learn & Upskill", statusLabel: "Coming Soon" },
-  { id: "build", label: "Build & Showcase", statusLabel: "Coming Soon" },
-  { id: "opportunities", label: "Opportunities", statusLabel: "Coming Soon" },
-  { id: "identity", label: "Professional Identity", statusLabel: "Coming Soon" },
-  { id: "jobs", label: "Internships & Jobs", statusLabel: "Coming Soon" },
-  { id: "agent", label: "AI Career Agent", statusLabel: "Coming Soon" },
+  { id: "roadmap", label: "Roadmap", statusLabel: "Active", interactive: true, viewId: "roadmap" },
+  { id: "learn", label: "Learn & Upskill", statusLabel: "Active", interactive: true, viewId: "learn" },
+  { id: "build", label: "Build & Showcase", statusLabel: "Coming Soon", interactive: false },
+  { id: "opportunities", label: "Opportunities", statusLabel: "Coming Soon", interactive: false },
+  { id: "identity", label: "Professional Identity", statusLabel: "Coming Soon", interactive: false },
+  { id: "jobs", label: "Internships & Jobs", statusLabel: "Coming Soon", interactive: false },
+  { id: "agent", label: "AI Career Agent", statusLabel: "Active", interactive: true, viewId: "agent" },
 ];
 
 export interface CareerOSContextValue {
   profile: StudentProfile;
   hasSavedProfile: boolean;
   isHydrated: boolean;
-  activeView: DiscoverSubView;
-  setActiveView: (view: DiscoverSubView) => void;
+  activeView: WorkspaceView;
+  setActiveView: (view: WorkspaceView) => void;
   wizardOpen: boolean;
   startOnboarding: () => void;
   openProfileEditor: () => void;
@@ -64,6 +76,9 @@ export interface CareerOSContextValue {
   recommendationsLoading: boolean;
   recommendationsError: string | null;
   generateRecommendations: (overrideProfile?: StudentProfile) => Promise<void>;
+  comparisonLoading: boolean;
+  comparisonError: string | null;
+  generateComparison: (careerIds: string[]) => Promise<void>;
   pinTargetCareer: (careerId: string) => Promise<void>;
   toggleShortlistCareer: (careerId: string) => Promise<void>;
   markCareerExplored: (careerId: string) => Promise<void>;
@@ -73,6 +88,20 @@ export interface CareerOSContextValue {
   skillGapLoading: boolean;
   skillGapError: string | null;
   runSkillGapAnalysis: (careerId: string) => Promise<void>;
+  selectedRoadmapCareerId: string;
+  setSelectedRoadmapCareerId: (careerId: string) => void;
+  roadmapLoading: boolean;
+  roadmapError: string | null;
+  generateRoadmap: (careerId: string) => Promise<void>;
+  selectedLearnCareerId: string;
+  setSelectedLearnCareerId: (careerId: string) => void;
+  learningPlanLoading: boolean;
+  learningPlanError: string | null;
+  generateLearningPlan: (careerId: string, focusSkillIds?: string[]) => Promise<void>;
+  agentLoading: boolean;
+  agentError: string | null;
+  sendAgentMessage: (message: string) => Promise<void>;
+  clearAgentHistory: () => Promise<void>;
   catalogCount: number;
   targetCareerTitle: string | null;
   statusMessage: string | null;
@@ -98,10 +127,19 @@ async function parseJsonApiResponse<T>(res: Response, fallbackError: string): Pr
         `CareerOS API returned HTML instead of JSON (HTTP ${res.status}). Please retry in a moment or verify the backend server is handling /api routes.`
       );
     }
-    throw new Error(
-      `${fallbackError} (invalid JSON response, HTTP ${res.status}).`
-    );
+    throw new Error(`${fallbackError} (invalid JSON response, HTTP ${res.status}).`);
   }
+}
+
+function buildApiError(
+  payload: { error?: string; details?: string[] },
+  fallback: string
+): Error {
+  const detailSuffix =
+    Array.isArray(payload.details) && payload.details.length > 0
+      ? ` (${payload.details.join(" ")})`
+      : "";
+  return new Error((payload.error ?? fallback) + detailSuffix);
 }
 
 export interface CareerOSProviderProps {
@@ -120,15 +158,36 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
   );
   const [hasSavedProfile, setHasSavedProfile] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
-  const [activeView, setActiveView] = useState<DiscoverSubView>("overview");
+  const [activeView, setActiveView] = useState<WorkspaceView>("overview");
   const [wizardOpen, setWizardOpen] = useState(false);
+
   const [recommendationsLoading, setRecommendationsLoading] = useState(false);
   const [recommendationsError, setRecommendationsError] = useState<string | null>(null);
+
+  const [comparisonLoading, setComparisonLoading] = useState(false);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
+
   const [selectedSkillGapCareerId, setSelectedSkillGapCareerId] = useState<string>(
     () => CAREER_CATALOG[0].id
   );
   const [skillGapLoading, setSkillGapLoading] = useState(false);
   const [skillGapError, setSkillGapError] = useState<string | null>(null);
+
+  const [selectedRoadmapCareerId, setSelectedRoadmapCareerId] = useState<string>(
+    () => CAREER_CATALOG[0].id
+  );
+  const [roadmapLoading, setRoadmapLoading] = useState(false);
+  const [roadmapError, setRoadmapError] = useState<string | null>(null);
+
+  const [selectedLearnCareerId, setSelectedLearnCareerId] = useState<string>(
+    () => CAREER_CATALOG[0].id
+  );
+  const [learningPlanLoading, setLearningPlanLoading] = useState(false);
+  const [learningPlanError, setLearningPlanError] = useState<string | null>(null);
+
+  const [agentLoading, setAgentLoading] = useState(false);
+  const [agentError, setAgentError] = useState<string | null>(null);
+
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -142,12 +201,14 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
           setProfile(loaded);
           setHasSavedProfile(true);
           setWizardOpen(!loaded.moduleProgress.discoverCompleted);
-          setSelectedSkillGapCareerId(
+          const preferredCareer =
             loaded.careerState.targetCareerId ??
-              loaded.careerState.shortlistedCareerIds[0] ??
-              loaded.discoveryOutputs.recommendations[0]?.careerId ??
-              CAREER_CATALOG[0].id
-          );
+            loaded.careerState.shortlistedCareerIds[0] ??
+            loaded.discoveryOutputs.recommendations[0]?.careerId ??
+            CAREER_CATALOG[0].id;
+          setSelectedSkillGapCareerId(preferredCareer);
+          setSelectedRoadmapCareerId(preferredCareer);
+          setSelectedLearnCareerId(preferredCareer);
         } else {
           setProfile(createDefaultStudentProfile());
           setHasSavedProfile(false);
@@ -215,21 +276,12 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
           body: JSON.stringify({ profile: sourceProfile }),
         });
 
-        const payload = await parseJsonApiResponse<{
-          methodologyNote?: string;
-          recommendations?: StudentProfile["discoveryOutputs"]["recommendations"];
-          error?: string;
-          details?: string[];
-        }>(res, "Unable to generate career recommendations");
+        const payload = await parseJsonApiResponse<
+          Partial<RecommendResponsePayload> & { error?: string; details?: string[] }
+        >(res, "Unable to generate career recommendations");
 
         if (!res.ok || !Array.isArray(payload.recommendations)) {
-          const detailSuffix =
-            Array.isArray(payload.details) && payload.details.length > 0
-              ? ` (${payload.details.join(" ")})`
-              : "";
-          throw new Error(
-            (payload.error ?? "Unable to generate career recommendations.") + detailSuffix
-          );
+          throw buildApiError(payload, "Unable to generate career recommendations.");
         }
 
         const nextProfile: StudentProfile = {
@@ -238,6 +290,7 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
             ...sourceProfile.discoveryOutputs,
             recommendations: payload.recommendations,
             recommendationMethodology: payload.methodologyNote,
+            recommendationAiMeta: payload.aiMeta,
             profileDirtySinceLastRecommend: false,
           },
         };
@@ -245,7 +298,11 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
         const saved = await repo.save(nextProfile);
         setProfile(saved);
         setHasSavedProfile(true);
-        setStatusMessage("Personalized career recommendations updated.");
+        setStatusMessage(
+          payload.aiMeta?.isAiGenerated === false
+            ? "Career recommendations updated via deterministic rule-based fallback."
+            : "Personalized career recommendations updated."
+        );
       } catch (err) {
         setRecommendationsError(
           err instanceof Error
@@ -254,6 +311,53 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
         );
       } finally {
         setRecommendationsLoading(false);
+      }
+    },
+    [profile, repo]
+  );
+
+  const generateComparison = useCallback(
+    async (careerIds: string[]) => {
+      setComparisonLoading(true);
+      setComparisonError(null);
+
+      try {
+        const res = await fetch("/api/discover/compare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile, careerIds }),
+        });
+
+        const payload = await parseJsonApiResponse<
+          Partial<CareerComparisonResponse> & { error?: string; details?: string[] }
+        >(res, "Unable to compare shortlisted careers");
+
+        if (!res.ok || !payload.comparisonSummary || !Array.isArray(payload.careerBreakdowns)) {
+          throw buildApiError(payload, "Unable to compare shortlisted careers.");
+        }
+
+        const nextProfile: StudentProfile = {
+          ...profile,
+          discoveryOutputs: {
+            ...profile.discoveryOutputs,
+            comparisonAnalysis: payload as CareerComparisonResponse,
+          },
+        };
+
+        const saved = await repo.save(nextProfile);
+        setProfile(saved);
+        setHasSavedProfile(true);
+        setStatusMessage(
+          payload.aiMeta?.isAiGenerated === false
+            ? "Career comparison prepared using deterministic rule-based fallback."
+            : "Career comparison updated."
+        );
+      } catch (err) {
+        setComparisonError(
+          err instanceof Error ? err.message : "Failed to compare career paths."
+        );
+      } finally {
+        setComparisonLoading(false);
       }
     },
     [profile, repo]
@@ -277,6 +381,11 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
       const saved = await repo.save(nextProfile);
       setProfile(saved);
       setHasSavedProfile(true);
+      if (nextTarget) {
+        setSelectedSkillGapCareerId(nextTarget);
+        setSelectedRoadmapCareerId(nextTarget);
+        setSelectedLearnCareerId(nextTarget);
+      }
       setStatusMessage(
         nextTarget
           ? `Pinned "${track.title}" as your Primary Target Career.`
@@ -367,20 +476,12 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
           body: JSON.stringify({ profile, careerId }),
         });
 
-        const payload = await parseJsonApiResponse<{
-          report?: StudentProfile["discoveryOutputs"]["skillGapAnalyses"][string];
-          error?: string;
-          details?: string[];
-        }>(res, "Unable to complete skill-gap diagnostics");
+        const payload = await parseJsonApiResponse<
+          Partial<SkillGapResponsePayload> & { error?: string; details?: string[] }
+        >(res, "Unable to complete skill-gap diagnostics");
 
         if (!res.ok || !payload.report) {
-          const detailSuffix =
-            Array.isArray(payload.details) && payload.details.length > 0
-              ? ` (${payload.details.join(" ")})`
-              : "";
-          throw new Error(
-            (payload.error ?? "Unable to complete skill-gap diagnostics.") + detailSuffix
-          );
+          throw buildApiError(payload, "Unable to complete skill-gap diagnostics.");
         }
 
         const nextProfile: StudentProfile = {
@@ -389,7 +490,10 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
             ...profile.discoveryOutputs,
             skillGapAnalyses: {
               ...profile.discoveryOutputs.skillGapAnalyses,
-              [careerId]: payload.report,
+              [careerId]: {
+                ...payload.report,
+                aiMeta: payload.aiMeta ?? payload.report.aiMeta,
+              },
             },
           },
         };
@@ -397,7 +501,11 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
         const saved = await repo.save(nextProfile);
         setProfile(saved);
         setHasSavedProfile(true);
-        setStatusMessage(`Skill gap diagnostic updated for "${track.title}".`);
+        setStatusMessage(
+          payload.aiMeta?.isAiGenerated === false
+            ? `Skill gap diagnostic for "${track.title}" prepared via rule-based fallback.`
+            : `Skill gap diagnostic updated for "${track.title}".`
+        );
       } catch (err) {
         setSkillGapError(
           err instanceof Error
@@ -411,15 +519,208 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
     [profile, repo]
   );
 
+  const generateRoadmap = useCallback(
+    async (careerId: string) => {
+      const track = getCareerTrackById(careerId);
+      if (!track) return;
+
+      setSelectedRoadmapCareerId(careerId);
+      setRoadmapLoading(true);
+      setRoadmapError(null);
+
+      try {
+        const res = await fetch("/api/roadmap/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile, careerId }),
+        });
+
+        const payload = await parseJsonApiResponse<
+          Partial<CareerRoadmapResponse> & { error?: string; details?: string[] }
+        >(res, "Unable to generate career roadmap");
+
+        if (!res.ok || !payload.overview || !Array.isArray(payload.phases)) {
+          throw buildApiError(payload, "Unable to generate career roadmap.");
+        }
+
+        const nextProfile: StudentProfile = {
+          ...profile,
+          discoveryOutputs: {
+            ...profile.discoveryOutputs,
+            roadmaps: {
+              ...(profile.discoveryOutputs.roadmaps ?? {}),
+              [careerId]: payload as CareerRoadmapResponse,
+            },
+          },
+        };
+
+        const saved = await repo.save(nextProfile);
+        setProfile(saved);
+        setHasSavedProfile(true);
+        setStatusMessage(
+          payload.aiMeta?.isAiGenerated === false
+            ? `Roadmap for "${track.title}" built via rule-based fallback.`
+            : `Personalized roadmap updated for "${track.title}".`
+        );
+      } catch (err) {
+        setRoadmapError(
+          err instanceof Error ? err.message : "Failed to generate roadmap."
+        );
+      } finally {
+        setRoadmapLoading(false);
+      }
+    },
+    [profile, repo]
+  );
+
+  const generateLearningPlan = useCallback(
+    async (careerId: string, focusSkillIds: string[] = []) => {
+      const track = getCareerTrackById(careerId);
+      if (!track) return;
+
+      setSelectedLearnCareerId(careerId);
+      setLearningPlanLoading(true);
+      setLearningPlanError(null);
+
+      try {
+        const res = await fetch("/api/learn/plan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile, careerId, focusSkillIds }),
+        });
+
+        const payload = await parseJsonApiResponse<
+          Partial<LearningPlanResponse> & { error?: string; details?: string[] }
+        >(res, "Unable to generate learning plan");
+
+        if (!res.ok || !payload.planSummary || !Array.isArray(payload.modules)) {
+          throw buildApiError(payload, "Unable to generate learning plan.");
+        }
+
+        const nextProfile: StudentProfile = {
+          ...profile,
+          discoveryOutputs: {
+            ...profile.discoveryOutputs,
+            learningPlans: {
+              ...(profile.discoveryOutputs.learningPlans ?? {}),
+              [careerId]: payload as LearningPlanResponse,
+            },
+          },
+        };
+
+        const saved = await repo.save(nextProfile);
+        setProfile(saved);
+        setHasSavedProfile(true);
+        setStatusMessage(
+          payload.aiMeta?.isAiGenerated === false
+            ? `Learning plan for "${track.title}" built via rule-based fallback.`
+            : `Personalized learning plan updated for "${track.title}".`
+        );
+      } catch (err) {
+        setLearningPlanError(
+          err instanceof Error ? err.message : "Failed to generate learning plan."
+        );
+      } finally {
+        setLearningPlanLoading(false);
+      }
+    },
+    [profile, repo]
+  );
+
+  const sendAgentMessage = useCallback(
+    async (message: string) => {
+      const trimmed = message.trim();
+      if (trimmed.length < 3) return;
+
+      setAgentLoading(true);
+      setAgentError(null);
+
+      const priorHistory = profile.discoveryOutputs.agentHistory ?? [];
+      const userTurn: CareerAgentTurn = {
+        id: `turn_${Date.now()}_u`,
+        role: "user",
+        content: trimmed,
+        timestamp: new Date().toISOString(),
+      };
+
+      try {
+        const res = await fetch("/api/agent/respond", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            profile,
+            message: trimmed,
+            history: priorHistory.slice(-6).map((t) => ({ role: t.role, content: t.content })),
+          }),
+        });
+
+        const payload = await parseJsonApiResponse<
+          Partial<CareerAgentResponse> & { error?: string; details?: string[] }
+        >(res, "Unable to get AI Career Agent response");
+
+        if (!res.ok || !payload.directAnswer || !Array.isArray(payload.actionSteps)) {
+          throw buildApiError(payload, "Unable to get AI Career Agent response.");
+        }
+
+        const assistantTurn: CareerAgentTurn = {
+          id: `turn_${Date.now()}_a`,
+          role: "assistant",
+          content: payload.directAnswer,
+          timestamp: new Date().toISOString(),
+          structuredResponse: payload as CareerAgentResponse,
+        };
+
+        const nextProfile: StudentProfile = {
+          ...profile,
+          discoveryOutputs: {
+            ...profile.discoveryOutputs,
+            agentHistory: [...priorHistory, userTurn, assistantTurn].slice(-20),
+          },
+        };
+
+        const saved = await repo.save(nextProfile);
+        setProfile(saved);
+        setHasSavedProfile(true);
+      } catch (err) {
+        setAgentError(
+          err instanceof Error ? err.message : "Failed to reach AI Career Agent."
+        );
+      } finally {
+        setAgentLoading(false);
+      }
+    },
+    [profile, repo]
+  );
+
+  const clearAgentHistory = useCallback(async () => {
+    const nextProfile: StudentProfile = {
+      ...profile,
+      discoveryOutputs: {
+        ...profile.discoveryOutputs,
+        agentHistory: [],
+      },
+    };
+    const saved = await repo.save(nextProfile);
+    setProfile(saved);
+    setHasSavedProfile(true);
+    setAgentError(null);
+  }, [profile, repo]);
+
   const resetProfile = useCallback(async () => {
     setErrorMessage(null);
     setRecommendationsError(null);
+    setComparisonError(null);
     setSkillGapError(null);
+    setRoadmapError(null);
+    setLearningPlanError(null);
+    setAgentError(null);
     await repo.reset();
     setProfile(createDefaultStudentProfile());
     setHasSavedProfile(false);
     setWizardOpen(false);
     setSelectedSkillGapCareerId(CAREER_CATALOG[0].id);
+    setSelectedRoadmapCareerId(CAREER_CATALOG[0].id);
+    setSelectedLearnCareerId(CAREER_CATALOG[0].id);
     setActiveView("overview");
     setStatusMessage("Local profile reset to defaults.");
   }, [repo]);
@@ -467,6 +768,9 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
       recommendationsLoading,
       recommendationsError,
       generateRecommendations,
+      comparisonLoading,
+      comparisonError,
+      generateComparison,
       pinTargetCareer,
       toggleShortlistCareer,
       markCareerExplored,
@@ -476,6 +780,20 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
       skillGapLoading,
       skillGapError,
       runSkillGapAnalysis,
+      selectedRoadmapCareerId,
+      setSelectedRoadmapCareerId,
+      roadmapLoading,
+      roadmapError,
+      generateRoadmap,
+      selectedLearnCareerId,
+      setSelectedLearnCareerId,
+      learningPlanLoading,
+      learningPlanError,
+      generateLearningPlan,
+      agentLoading,
+      agentError,
+      sendAgentMessage,
+      clearAgentHistory,
       catalogCount: CAREER_CATALOG.length,
       targetCareerTitle,
       statusMessage,
@@ -498,6 +816,9 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
       recommendationsLoading,
       recommendationsError,
       generateRecommendations,
+      comparisonLoading,
+      comparisonError,
+      generateComparison,
       pinTargetCareer,
       toggleShortlistCareer,
       markCareerExplored,
@@ -506,6 +827,18 @@ export function CareerOSProvider({ children, repository }: CareerOSProviderProps
       skillGapLoading,
       skillGapError,
       runSkillGapAnalysis,
+      selectedRoadmapCareerId,
+      roadmapLoading,
+      roadmapError,
+      generateRoadmap,
+      selectedLearnCareerId,
+      learningPlanLoading,
+      learningPlanError,
+      generateLearningPlan,
+      agentLoading,
+      agentError,
+      sendAgentMessage,
+      clearAgentHistory,
       targetCareerTitle,
       statusMessage,
       errorMessage,

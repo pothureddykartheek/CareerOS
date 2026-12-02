@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Compass, RefreshCw, Sparkles, Target } fro
 import { CAREER_CATALOG, CAREER_DOMAIN_LABELS, getCareerTrackById } from "../data/careerCatalog.ts";
 import type { SkillGapItem, SkillGapStatus } from "../domain/types.ts";
 import { useCareerOS } from "../context/CareerOSContext.tsx";
+import { AiProvenanceBanner, CuratedResourceList } from "./AiProvenanceBanner.tsx";
 
 const STATUS_SECTIONS: {
   status: SkillGapStatus;
@@ -216,6 +217,12 @@ export function SkillGapsView() {
       {/* Categorized Diagnostic Report */}
       {!skillGapLoading && cachedReport && (
         <div className="space-y-6">
+          <AiProvenanceBanner
+            aiMeta={cachedReport.aiMeta}
+            onRetry={() => runSkillGapAnalysis(selectedTrack.id)}
+            loading={skillGapLoading}
+          />
+
           <section className="rounded-xl border border-slate-800 bg-[#111B2E] p-6 space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#3B82F6]">
               <CheckCircle2 className="w-4 h-4" />
@@ -285,6 +292,18 @@ export function SkillGapsView() {
               </section>
             );
           })}
+
+          <section className="rounded-xl border border-slate-800 bg-[#111B2E] p-6 space-y-4">
+            <CuratedResourceList
+              title={`Curated Learning & Opportunity Resources for ${selectedTrack.title}`}
+              resources={cachedReport.resolvedResources ?? []}
+              noVerifiedMatch={
+                cachedReport.noVerifiedMatch ??
+                (cachedReport.resolvedResources?.length ?? 0) === 0
+              }
+              noMatchNotice={cachedReport.noMatchNotice}
+            />
+          </section>
 
           <div className="flex items-center gap-2 text-xs text-slate-400 px-1">
             <Compass className="w-3.5 h-3.5 text-slate-500" />

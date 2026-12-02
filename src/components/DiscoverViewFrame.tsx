@@ -5,6 +5,9 @@ import { DiscoverOverview } from "./DiscoverOverview.tsx";
 import { ExploreCatalog } from "./ExploreCatalog.tsx";
 import { ComparePaths } from "./ComparePaths.tsx";
 import { SkillGapsView } from "./SkillGapsView.tsx";
+import { RoadmapView } from "./RoadmapView.tsx";
+import { LearnUpskillView } from "./LearnUpskillView.tsx";
+import { CareerAgentView } from "./CareerAgentView.tsx";
 
 export function DiscoverViewFrame() {
   const { profile, isHydrated, activeView, wizardOpen } = useCareerOS();
@@ -28,6 +31,18 @@ export function DiscoverViewFrame() {
 
   if (activeView === "skill-gaps") {
     return <SkillGapsView />;
+  }
+
+  if (activeView === "roadmap") {
+    return <RoadmapView />;
+  }
+
+  if (activeView === "learn") {
+    return <LearnUpskillView />;
+  }
+
+  if (activeView === "agent") {
+    return <CareerAgentView />;
   }
 
   if (wizardOpen) {

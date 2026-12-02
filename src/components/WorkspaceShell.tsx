@@ -22,6 +22,7 @@ import {
   UPCOMING_MODULES,
   useCareerOS,
   type DiscoverSubView,
+  type WorkspaceView,
 } from "../context/CareerOSContext.tsx";
 import type { FutureModuleId } from "../domain/types.ts";
 
@@ -78,8 +79,11 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mobileMenuOpen]);
 
-  const activeItem =
-    DISCOVER_NAV_ITEMS.find((item) => item.id === activeView) ?? DISCOVER_NAV_ITEMS[0];
+  const discoverItem = DISCOVER_NAV_ITEMS.find((item) => item.id === activeView);
+  const activeEcosystemItem = UPCOMING_MODULES.find((mod) => mod.viewId === activeView);
+  const breadcrumbSection = activeEcosystemItem ? "Ecosystem" : "Discover";
+  const breadcrumbTitle =
+    discoverItem?.breadcrumbTitle ?? activeEcosystemItem?.label ?? DISCOVER_NAV_ITEMS[0].breadcrumbTitle;
 
   async function handleExportProfile() {
     const json = await exportProfileJson();
@@ -99,7 +103,7 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
     setConfirmReset(false);
   }
 
-  function handleSelectView(viewId: DiscoverSubView) {
+  function handleSelectView(viewId: WorkspaceView) {
     setActiveView(viewId);
     setMobileMenuOpen(false);
   }
@@ -160,9 +164,35 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
           <div className="px-2 pb-1 text-xs font-medium text-slate-500">
             Ecosystem Modules
           </div>
-          <ul aria-label="Upcoming CareerOS modules" className="space-y-1">
+          <ul aria-label="CareerOS ecosystem modules" className="space-y-1">
             {UPCOMING_MODULES.map((mod) => {
               const Icon = UPCOMING_ICONS[mod.id];
+              if (mod.interactive && mod.viewId) {
+                const isActive = activeView === mod.viewId;
+                return (
+                  <li key={mod.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectView(mod.viewId!)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`w-full min-h-[42px] flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#3B82F6] ${
+                        isActive
+                          ? "bg-[#3B82F6]/15 text-white border border-[#3B82F6]/35"
+                          : "text-slate-300 border border-transparent hover:bg-slate-800/60 hover:text-white"
+                      }`}
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive ? "text-[#3B82F6]" : "text-slate-400"
+                          }`}
+                        />
+                        <span className="truncate">{mod.label}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              }
               return (
                 <li key={mod.id}>
                   <div
@@ -279,12 +309,12 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
             </button>
 
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 whitespace-nowrap">Discover</span>
+              <span className="text-slate-400 whitespace-nowrap">{breadcrumbSection}</span>
               <span className="text-slate-600" aria-hidden="true">
                 /
               </span>
               <span className="font-medium text-white truncate">
-                {activeItem.breadcrumbTitle}
+                {breadcrumbTitle}
               </span>
             </nav>
           </div>

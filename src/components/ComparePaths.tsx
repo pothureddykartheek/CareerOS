@@ -1,8 +1,9 @@
 import { useMemo } from "react";
-import { Check, Columns3, LayoutGrid, Pin, Target, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Columns3, LayoutGrid, Pin, RefreshCw, Sparkles, Target, Trash2 } from "lucide-react";
 import { CAREER_CATALOG, CAREER_DOMAIN_LABELS, getCareerTrackById } from "../data/careerCatalog.ts";
 import type { CareerTrack } from "../domain/types.ts";
 import { useCareerOS } from "../context/CareerOSContext.tsx";
+import { AiProvenanceBanner, CuratedResourceList } from "./AiProvenanceBanner.tsx";
 
 export function ComparePaths() {
   const {
@@ -11,6 +12,9 @@ export function ComparePaths() {
     toggleShortlistCareer,
     pinTargetCareer,
     openSkillGapsForCareer,
+    comparisonLoading,
+    comparisonError,
+    generateComparison,
   } = useCareerOS();
 
   const shortlistedTracks = useMemo(
@@ -301,6 +305,124 @@ export function ComparePaths() {
             </article>
           );
         })}
+      </section>
+
+      {/* Structured AI Career Comparison Brief */}
+      <section className="rounded-xl border border-slate-800 bg-[#111B2E] p-6 sm:p-8 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800/80 pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#8B5CF6]">
+              <Sparkles className="w-4 h-4" />
+              <span>AI Trade-Off &amp; Fit Synthesis</span>
+            </div>
+            <h2 className="text-lg font-bold text-white">
+              Structured Comparison Analysis
+            </h2>
+            <p className="text-xs text-slate-400">
+              Compare how your shortlisted tracks align with your current baseline, hours budget, and goals.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={comparisonLoading || !profile.moduleProgress.discoverCompleted}
+            onClick={() => generateComparison(shortlistedTracks.map((t) => t.id))}
+            className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#3B82F6] hover:bg-blue-500 disabled:opacity-55 text-xs font-medium text-white whitespace-nowrap cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${comparisonLoading ? "animate-spin" : ""}`} />
+            <span>
+              {comparisonLoading
+                ? "Comparing..."
+                : profile.discoveryOutputs.comparisonAnalysis
+                  ? "Refresh AI Comparison"
+                  : "Compare with AI"}
+            </span>
+          </button>
+        </div>
+
+        {!profile.moduleProgress.discoverCompleted && (
+          <p className="text-xs text-slate-400">
+            Complete the 4-step student onboarding first to unlock personalized comparison analysis.
+          </p>
+        )}
+
+        {comparisonError && (
+          <div
+            role="alert"
+            className="rounded-lg border border-rose-500/35 bg-rose-950/30 p-4 flex items-center gap-3 text-xs text-rose-200"
+          >
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{comparisonError}</span>
+          </div>
+        )}
+
+        {profile.discoveryOutputs.comparisonAnalysis && (
+          <div className="space-y-4">
+            <AiProvenanceBanner
+              aiMeta={profile.discoveryOutputs.comparisonAnalysis.aiMeta}
+              onRetry={() => generateComparison(shortlistedTracks.map((t) => t.id))}
+              loading={comparisonLoading}
+            />
+
+            <div className="rounded-lg border border-slate-800 bg-[#080E1A] p-4 space-y-2">
+              <div className="text-xs text-[#3B82F6] font-semibold">
+                Suggested Starting Fit:{" "}
+                {getCareerTrackById(
+                  profile.discoveryOutputs.comparisonAnalysis.bestStartingFitCareerId
+                )?.title ?? profile.discoveryOutputs.comparisonAnalysis.bestStartingFitCareerId}
+              </div>
+              <p className="text-sm text-slate-200 leading-relaxed">
+                {profile.discoveryOutputs.comparisonAnalysis.comparisonSummary}
+              </p>
+              <ul className="space-y-1 text-xs text-slate-300 pt-1">
+                {profile.discoveryOutputs.comparisonAnalysis.tradeOffHighlights.map((item, idx) => (
+                  <li key={idx}>• {item}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {profile.discoveryOutputs.comparisonAnalysis.careerBreakdowns.map((item) => {
+                const tr = getCareerTrackById(item.careerId);
+                return (
+                  <article
+                    key={item.careerId}
+                    className="rounded-lg border border-slate-800 bg-[#080E1A] p-4 space-y-2 text-xs"
+                  >
+                    <div className="text-sm font-semibold text-white">
+                      {tr?.title ?? item.careerId}
+                    </div>
+                    <div className="text-[#8B5CF6]">{item.fitHeadline}</div>
+                    <p className="text-slate-300">
+                      <span className="text-emerald-400 font-medium">Advantage: </span>
+                      {item.keyAdvantage}
+                    </p>
+                    <p className="text-slate-300">
+                      <span className="text-amber-400 font-medium">Watch-out: </span>
+                      {item.keyChallenge}
+                    </p>
+                    <p className="text-slate-300 pt-1 border-t border-slate-800/80">
+                      <span className="text-[#3B82F6] font-medium">2-Week Test: </span>
+                      {item.recommendedFirstExperiment}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="rounded-lg border border-slate-800 bg-[#080E1A] px-4 py-3 text-xs text-slate-200">
+              <span className="font-semibold text-[#3B82F6]">Next Decision Step: </span>
+              {profile.discoveryOutputs.comparisonAnalysis.decisionNextStep}
+            </div>
+
+            <CuratedResourceList
+              title="Curated Resources to Test Your Shortlist"
+              resources={profile.discoveryOutputs.comparisonAnalysis.resolvedResources}
+              noVerifiedMatch={profile.discoveryOutputs.comparisonAnalysis.noVerifiedMatch}
+              noMatchNotice={profile.discoveryOutputs.comparisonAnalysis.noMatchNotice}
+            />
+          </div>
+        )}
       </section>
     </div>
   );

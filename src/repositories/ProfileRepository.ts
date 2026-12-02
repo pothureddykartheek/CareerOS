@@ -148,6 +148,57 @@ export function validateAndMigrateProfile(raw: unknown): StudentProfile {
     }
   }
 
+  const roadmaps: NonNullable<StudentProfile["discoveryOutputs"]["roadmaps"]> = {};
+  if (isPlainObject(rawOutputs.roadmaps)) {
+    for (const [careerId, roadmap] of Object.entries(rawOutputs.roadmaps)) {
+      if (
+        getCareerTrackById(careerId) &&
+        isPlainObject(roadmap) &&
+        typeof roadmap.overview === "string" &&
+        Array.isArray(roadmap.phases)
+      ) {
+        roadmaps[careerId] = roadmap as unknown as NonNullable<
+          StudentProfile["discoveryOutputs"]["roadmaps"]
+        >[string];
+      }
+    }
+  }
+
+  const learningPlans: NonNullable<StudentProfile["discoveryOutputs"]["learningPlans"]> = {};
+  if (isPlainObject(rawOutputs.learningPlans)) {
+    for (const [careerId, plan] of Object.entries(rawOutputs.learningPlans)) {
+      if (
+        getCareerTrackById(careerId) &&
+        isPlainObject(plan) &&
+        typeof plan.planSummary === "string" &&
+        Array.isArray(plan.modules)
+      ) {
+        learningPlans[careerId] = plan as unknown as NonNullable<
+          StudentProfile["discoveryOutputs"]["learningPlans"]
+        >[string];
+      }
+    }
+  }
+
+  const comparisonAnalysis =
+    isPlainObject(rawOutputs.comparisonAnalysis) &&
+    Array.isArray(rawOutputs.comparisonAnalysis.careerIds) &&
+    typeof rawOutputs.comparisonAnalysis.comparisonSummary === "string"
+      ? (rawOutputs.comparisonAnalysis as unknown as StudentProfile["discoveryOutputs"]["comparisonAnalysis"])
+      : undefined;
+
+  const agentHistory = Array.isArray(rawOutputs.agentHistory)
+    ? rawOutputs.agentHistory
+        .filter(
+          (turn): turn is NonNullable<StudentProfile["discoveryOutputs"]["agentHistory"]>[number] =>
+            isPlainObject(turn) &&
+            typeof turn.id === "string" &&
+            (turn.role === "user" || turn.role === "assistant") &&
+            typeof turn.content === "string"
+        )
+        .slice(-30)
+    : undefined;
+
   return {
     id: base.id,
     schemaVersion: CURRENT_PROFILE_SCHEMA_VERSION,
@@ -209,7 +260,14 @@ export function validateAndMigrateProfile(raw: unknown): StudentProfile {
         typeof rawOutputs.recommendationMethodology === "string"
           ? rawOutputs.recommendationMethodology
           : undefined,
+      recommendationAiMeta: isPlainObject(rawOutputs.recommendationAiMeta)
+        ? (rawOutputs.recommendationAiMeta as unknown as StudentProfile["discoveryOutputs"]["recommendationAiMeta"])
+        : undefined,
       skillGapAnalyses,
+      comparisonAnalysis,
+      roadmaps: Object.keys(roadmaps).length > 0 ? roadmaps : undefined,
+      learningPlans: Object.keys(learningPlans).length > 0 ? learningPlans : undefined,
+      agentHistory,
       profileDirtySinceLastRecommend: Boolean(rawOutputs.profileDirtySinceLastRecommend),
     },
     moduleProgress: {

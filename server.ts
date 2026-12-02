@@ -5,17 +5,30 @@ import fs from "fs";
 import path from "path";
 import {
   getConfiguredGeminiModel,
+  getConfiguredSecondaryGeminiModel,
   hasGeminiApiKey,
+  redactSensitiveText,
+  verifyAllConfiguredGeminiModels,
   verifyGeminiConnectivity,
 } from "./server/geminiClient.ts";
 import {
   DiscoverUpstreamError,
   DiscoverValidationError,
+  generateCareerAgentReply,
+  generateCareerComparison,
   generateCareerRecommendations,
+  generateCareerRoadmap,
+  generateLearningPlan,
   generateSkillGapReport,
+  validateAgentRequest,
+  validateCompareRequest,
+  validateLearningPlanRequest,
   validateRecommendProfileInput,
+  validateRoadmapRequest,
   validateSkillGapRequest,
 } from "./server/discoverService.ts";
+import { CURATED_LEARNING_CATALOG } from "./src/data/learningCatalog.ts";
+import { validateLearningCatalog } from "./src/domain/catalogValidation.ts";
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = "0.0.0.0";
@@ -23,6 +36,29 @@ const distIndexPath = path.resolve(process.cwd(), "dist", "index.html");
 const isDevMode =
   process.env.CAREEROS_MODE === "development" ||
   (process.env.NODE_ENV !== "production" && !fs.existsSync(distIndexPath));
+
+function sendApiError(res: Response, routeLabel: string, err: unknown, fallbackMsg: string): void {
+  if (err instanceof DiscoverValidationError) {
+    res.status(400).json({
+      errorCode: "VALIDATION_ERROR",
+      error: err.message,
+      details: err.details,
+    });
+    return;
+  }
+  if (err instanceof DiscoverUpstreamError) {
+    res.status(err.statusCode).json({
+      errorCode: err.code,
+      error: redactSensitiveText(err.message),
+    });
+    return;
+  }
+  console.error(`[${routeLabel}] Unexpected error:`, redactSensitiveText(err));
+  res.status(500).json({
+    errorCode: "INTERNAL_ERROR",
+    error: fallbackMsg,
+  });
+}
 
 async function createServer() {
   const app = express();
@@ -45,19 +81,35 @@ async function createServer() {
       gemini: {
         keyConfigured: hasGeminiApiKey(),
         model: getConfiguredGeminiModel(),
+        secondaryModel: getConfiguredSecondaryGeminiModel(),
+      },
+      catalog: {
+        entries: CURATED_LEARNING_CATALOG.length,
+        valid: validateLearningCatalog().valid,
       },
       timestamp: new Date().toISOString(),
     });
   });
 
-  app.get("/api/health/gemini", async (_req: Request, res: Response) => {
+  app.get("/api/health/gemini", async (req: Request, res: Response) => {
     try {
-      const result = await verifyGeminiConnectivity();
+      const requestedModel =
+        typeof req.query.model === "string" && req.query.model.trim()
+          ? req.query.model.trim()
+          : null;
+      if (requestedModel) {
+        const single = await verifyGeminiConnectivity(requestedModel);
+        res.status(single.ok ? 200 : single.errorCode === "RESOURCE_EXHAUSTED" ? 429 : 404).json(single);
+        return;
+      }
+
+      const result = await verifyAllConfiguredGeminiModels();
       if (!result.ok) {
+        const primaryCode = result.primary.errorCode;
         const status =
-          result.errorCode === "RESOURCE_EXHAUSTED"
+          primaryCode === "RESOURCE_EXHAUSTED"
             ? 429
-            : result.errorCode === "MODEL_NOT_FOUND"
+            : primaryCode === "MODEL_NOT_FOUND"
               ? 404
               : 500;
         res.status(status).json(result);
@@ -68,12 +120,25 @@ async function createServer() {
     } catch {
       res.status(500).json({
         ok: false,
-        model: getConfiguredGeminiModel(),
-        latencyMs: 0,
-        errorCode: "INTERNAL_ERROR",
-        errorMessage: "Unexpected server error while verifying Gemini connectivity.",
+        primary: {
+          ok: false,
+          model: getConfiguredGeminiModel(),
+          secondaryModel: getConfiguredSecondaryGeminiModel(),
+          latencyMs: 0,
+          errorCode: "INTERNAL_ERROR",
+          errorMessage: "Unexpected server error while verifying Gemini connectivity.",
+        },
+        secondary: null,
       });
     }
+  });
+
+  app.get("/api/catalog", (_req: Request, res: Response) => {
+    const validation = validateLearningCatalog();
+    res.status(200).json({
+      entries: CURATED_LEARNING_CATALOG,
+      validation,
+    });
   });
 
   app.post("/api/discover/recommend", async (req: Request, res: Response) => {
@@ -82,26 +147,17 @@ async function createServer() {
       const result = await generateCareerRecommendations(validatedProfile);
       res.status(200).json(result);
     } catch (err) {
-      if (err instanceof DiscoverValidationError) {
-        res.status(400).json({
-          errorCode: "VALIDATION_ERROR",
-          error: err.message,
-          details: err.details,
-        });
-        return;
-      }
-      if (err instanceof DiscoverUpstreamError) {
-        res.status(err.statusCode).json({
-          errorCode: err.code,
-          error: err.message,
-        });
-        return;
-      }
-      console.error("[/api/discover/recommend] Unexpected error:", err instanceof Error ? err.message : "Unknown error");
-      res.status(500).json({
-        errorCode: "INTERNAL_ERROR",
-        error: "Unexpected server error while generating recommendations.",
-      });
+      sendApiError(res, "/api/discover/recommend", err, "Unexpected server error while generating recommendations.");
+    }
+  });
+
+  app.post("/api/discover/compare", async (req: Request, res: Response) => {
+    try {
+      const { profile, careerIds } = validateCompareRequest(req.body);
+      const result = await generateCareerComparison(profile, careerIds);
+      res.status(200).json(result);
+    } catch (err) {
+      sendApiError(res, "/api/discover/compare", err, "Unexpected server error while comparing career paths.");
     }
   });
 
@@ -111,26 +167,37 @@ async function createServer() {
       const result = await generateSkillGapReport(profile, careerId);
       res.status(200).json(result);
     } catch (err) {
-      if (err instanceof DiscoverValidationError) {
-        res.status(400).json({
-          errorCode: "VALIDATION_ERROR",
-          error: err.message,
-          details: err.details,
-        });
-        return;
-      }
-      if (err instanceof DiscoverUpstreamError) {
-        res.status(err.statusCode).json({
-          errorCode: err.code,
-          error: err.message,
-        });
-        return;
-      }
-      console.error("[/api/discover/skill-gaps] Unexpected error:", err instanceof Error ? err.message : "Unknown error");
-      res.status(500).json({
-        errorCode: "INTERNAL_ERROR",
-        error: "Unexpected server error while running skill-gap diagnostics.",
-      });
+      sendApiError(res, "/api/discover/skill-gaps", err, "Unexpected server error while running skill-gap diagnostics.");
+    }
+  });
+
+  app.post("/api/roadmap/generate", async (req: Request, res: Response) => {
+    try {
+      const { profile, careerId } = validateRoadmapRequest(req.body);
+      const result = await generateCareerRoadmap(profile, careerId);
+      res.status(200).json(result);
+    } catch (err) {
+      sendApiError(res, "/api/roadmap/generate", err, "Unexpected server error while generating career roadmap.");
+    }
+  });
+
+  app.post("/api/learn/plan", async (req: Request, res: Response) => {
+    try {
+      const { profile, careerId, focusSkillIds } = validateLearningPlanRequest(req.body);
+      const result = await generateLearningPlan(profile, careerId, focusSkillIds);
+      res.status(200).json(result);
+    } catch (err) {
+      sendApiError(res, "/api/learn/plan", err, "Unexpected server error while generating learning plan.");
+    }
+  });
+
+  app.post("/api/agent/respond", async (req: Request, res: Response) => {
+    try {
+      const { profile, message, history } = validateAgentRequest(req.body);
+      const result = await generateCareerAgentReply(profile, message, history);
+      res.status(200).json(result);
+    } catch (err) {
+      sendApiError(res, "/api/agent/respond", err, "Unexpected server error while querying AI Career Agent.");
     }
   });
 

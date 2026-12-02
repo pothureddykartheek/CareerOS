@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { CAREER_DOMAIN_LABELS, getCareerTrackById } from "../data/careerCatalog.ts";
 import { useCareerOS } from "../context/CareerOSContext.tsx";
+import { AiProvenanceBanner } from "./AiProvenanceBanner.tsx";
 
 export function DiscoverOverview() {
   const {
@@ -23,8 +24,12 @@ export function DiscoverOverview() {
   } = useCareerOS();
 
   const autoTriggeredRef = useRef(false);
-  const { recommendations, recommendationMethodology, profileDirtySinceLastRecommend } =
-    profile.discoveryOutputs;
+  const {
+    recommendations,
+    recommendationMethodology,
+    recommendationAiMeta,
+    profileDirtySinceLastRecommend,
+  } = profile.discoveryOutputs;
 
   useEffect(() => {
     if (
@@ -132,6 +137,12 @@ export function DiscoverOverview() {
             </div>
           </div>
         )}
+
+        <AiProvenanceBanner
+          aiMeta={recommendationAiMeta}
+          onRetry={() => generateRecommendations()}
+          loading={recommendationsLoading}
+        />
       </section>
 
       {/* Error State with Explicit Retry */}

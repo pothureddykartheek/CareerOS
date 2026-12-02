@@ -1,3 +1,12 @@
+import type { CuratedCatalogEntry } from "../data/learningCatalog.ts";
+import type {
+  AiExecutionMetadata,
+  CareerAgentTurn,
+  CareerComparisonResponse,
+  CareerRoadmapResponse,
+  LearningPlanResponse,
+} from "./aiTypes.ts";
+
 export const CURRENT_PROFILE_SCHEMA_VERSION = 1;
 
 export type AcademicYear =
@@ -134,6 +143,11 @@ export interface SkillGapReport {
   readinessSummary: string;
   items: SkillGapItem[];
   explorationAreas: string[];
+  recommendedResourceIds?: string[];
+  resolvedResources?: CuratedCatalogEntry[];
+  noVerifiedMatch?: boolean;
+  noMatchNotice?: string;
+  aiMeta?: AiExecutionMetadata;
   generatedAt: string;
 }
 
@@ -146,7 +160,12 @@ export interface CareerState {
 export interface DiscoveryOutputs {
   recommendations: CareerRecommendation[];
   recommendationMethodology?: string;
+  recommendationAiMeta?: AiExecutionMetadata;
   skillGapAnalyses: Record<string, SkillGapReport>;
+  comparisonAnalysis?: CareerComparisonResponse;
+  roadmaps?: Record<string, CareerRoadmapResponse>;
+  learningPlans?: Record<string, LearningPlanResponse>;
+  agentHistory?: CareerAgentTurn[];
   profileDirtySinceLastRecommend: boolean;
 }
 
